@@ -393,8 +393,8 @@ async function call(action,data){
 function sheetNote(){
   const info=months[cur],el=$('sheetmsg');
   const waiting=items.filter(e=>e.pending).length;
-  if(info&&info.tab===null){el.textContent=`Your sheet has no tab for ${monthName(cur)} yet. Expenses for that month wait here and are filled in as soon as you add the tab.`}
-  else if(info&&info.tab){el.textContent=`${monthName(cur)} fills into the "${info.tab}" tab.`+(waiting?` ${waiting} expense${waiting===1?' is':'s are'} waiting for a tab.`:'')}
+  if(info&&info.tab===null){el.textContent=`${monthName(cur)} has no tab yet. It is made from your Template when the first expense for that month is added.`}
+  else if(info&&info.tab){el.textContent=`${monthName(cur)} fills into the "${info.tab}" tab.`+''}
 }
 function applyList(j){
   for(const [k,v] of Object.entries(j.months||{})){
