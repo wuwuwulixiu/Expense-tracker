@@ -1,14 +1,14 @@
 // PIN screen. The PIN is checked by the Apps Script in your Google Sheet, so it isn't stored in this site.
 (function(){
-  var LEN=6, KEY='piggy-pin', waiting=[], pin='';
+  var LEN=6, KEY='piggy-pin', handlers=[], pin='', lastMsg='';
   try{pin=sessionStorage.getItem(KEY)||''}catch(e){}
   window.pinCode=function(){return pin};
-  window.whenUnlocked=function(fn){ if(window.pinUnlocked) fn(); else waiting.push(fn); };
+  window.whenUnlocked=function(fn){ handlers.push(fn); if(window.pinUnlocked) fn(); };
   window.lockAgain=function(why){ pin=''; window.pinUnlocked=false; try{sessionStorage.removeItem(KEY)}catch(e){}
-    if(!document.getElementById('pin-lock')) build(why==='LOCKED'?'Too many wrong tries. Wait 15 minutes.':'Enter PIN'); };
+    if(!document.getElementById('pin-lock')) build('Enter PIN', why==='LOCKED'?'Too many wrong tries. Wait 15 minutes.':'Wrong PIN'); };
   function done(p){ pin=p; window.pinUnlocked=true; try{sessionStorage.setItem(KEY,p)}catch(e){}
     var o=document.getElementById('pin-lock'); if(o) o.remove();
-    document.documentElement.style.overflow=''; waiting.splice(0).forEach(function(f){f()}); }
+    document.documentElement.style.overflow=''; handlers.forEach(function(f){f()}); }
   async function check(p){
     if(!window.PIGGY_API) return 'NOT_SET';
     try{
@@ -25,12 +25,12 @@
     '#pin-lock.shake .dots{animation:pinshake .35s}@keyframes pinshake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}'+
     '#pin-lock.busy .dots i{animation:pinpulse 1s infinite}@keyframes pinpulse{50%{opacity:.35}}';
   var styled=false;
-  function build(title){
+  function build(title,firstMsg){
     if(!styled){var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);styled=true}
     var o=document.createElement('div');o.id='pin-lock';
     o.innerHTML='<img src="icon-192.png" alt=""><div class="t"></div><div class="dots"></div><div class="msg"></div><div class="pad"></div>';
     o.querySelector('.t').textContent=title||'Enter PIN';
-    var dots=o.querySelector('.dots'),pad=o.querySelector('.pad'),msg=o.querySelector('.msg');
+    var dots=o.querySelector('.dots'),pad=o.querySelector('.pad'),msg=o.querySelector('.msg');msg.textContent=firstMsg||'';
     for(var i=0;i<LEN;i++)dots.appendChild(document.createElement('i'));
     ['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(function(k){
       var b=document.createElement('button');b.type='button';b.textContent=k;if(!k)b.className='blank';
@@ -41,9 +41,10 @@
       if(busy||!k)return; msg.textContent='';
       if(k==='⌫'){cur=cur.slice(0,-1);show();return}
       if(cur.length>=LEN)return; cur+=k;show();
-      if(cur.length===LEN){busy=true;o.classList.add('busy');
-        var res=await check(cur);o.classList.remove('busy');
-        if(res==='OK'){done(cur);return}
+      if(cur.length===LEN){busy=true;
+        // Open right away; the app's first load checks the PIN and locks again if it's wrong.
+        if(window.PIGGY_API){done(cur);return}
+        var res='NOT_SET';
         msg.textContent=res==='BAD_PIN'?'Wrong PIN':res==='LOCKED'?'Too many wrong tries. Wait 15 minutes.':res==='OFFLINE'?'No connection. Try again.':res==='NOT_SET'?'The app is not linked to the sheet yet.':'Something went wrong: '+res;
         o.classList.add('shake');
         setTimeout(function(){o.classList.remove('shake');cur='';show();busy=false},400);}

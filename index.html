@@ -461,7 +461,7 @@ async function connect(){
   $('savenote').textContent='Saved straight into your Google Sheet, for both of you. Pick your name once on each phone and it is remembered.';
   status('Loading your expenses…');
   await load([cur,prevMonth(cur)]);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+  if(!window._vis){window._vis=1;document.addEventListener('visibilitychange',()=>{if(!document.hidden&&window.pinUnlocked)refresh()})}
 }
 
 // ---------- form ----------
