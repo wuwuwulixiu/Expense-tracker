@@ -144,7 +144,7 @@ html{overscroll-behavior-y:contain}
       <h2 id="ftitle">Add an expense</h2>
       <form class="add" id="form" autocomplete="off">
         <div class="who full" id="whopick" role="group" aria-label="Who paid"></div>
-        <input class="amt full" id="amount" type="number" inputmode="numeric" step="1" min="0" placeholder="Rp 0" aria-label="Amount" required>
+        <input class="amt full" id="amount" type="text" inputmode="numeric" placeholder="Rp 0" aria-label="Amount" required>
         <input class="full" id="desc" placeholder="What was it for?" aria-label="Description" maxlength="120">
         <div class="chips full" id="cats" role="group" aria-label="Category"></div>
         <div class="full"><div class="lbl2">Source of fund</div><div class="chips" id="funds" role="group" aria-label="Source of fund"></div></div>
@@ -273,6 +273,9 @@ let who=ls.get('et-who')||'a',vf=ls.get('et-view')||'all';
 const pname=k=>(settings.names&&settings.names[k])||(k==='a'?'Farren':'Jeco');
 const RP=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0});
 const fmt=v=>RP.format(v),fmt0=fmt;
+// Amount field: shows 10000 as 10.000. The dots are display only; saving uses the plain number.
+const digits=s=>String(s).replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,15);
+const dots=v=>digits(v).replace(/\B(?=(\d{3})+$)/g,'.');
 
 function sample(){
   const [y,m]=cur.split('-').map(Number);const last=new Date(y,m,0).getDate();
@@ -520,6 +523,16 @@ async function connect(){
 }
 
 // ---------- form ----------
+$('amount').addEventListener('input',ev=>{
+  const el=ev.target,raw=el.value;
+  // A pasted "10.000,00" or "10000.50" ends in cents, which are not part of the amount.
+  const v=dots(ev.inputType==='insertFromPaste'?raw.replace(/[.,]\d{1,2}\s*$/,''):raw);
+  // Keep the cursor next to the same digit when dots appear or disappear.
+  let after=raw.slice(el.selectionStart).replace(/\D/g,'').length,pos=v.length;
+  while(pos>0&&after>0){if(v[--pos]!=='.')after--}
+  if(ev.inputType==='deleteContentBackward'&&v[pos-1]==='.')pos--;
+  el.value=v;el.setSelectionRange(pos,pos);
+});
 function resetForm(){
   editing=null;$('form').reset();$('date').value=ym(today())===cur?today():cur+'-01';
   $('ftitle').textContent='Add an expense';$('submit').textContent='Add expense';$('cancel').hidden=true;$('del').hidden=true;
@@ -527,7 +540,7 @@ function resetForm(){
 }
 function startEdit(id){
   const e=items.find(x=>x.id===id);if(!e)return;
-  editing=e;$('amount').value=e.amount;$('desc').value=e.desc||'';$('date').value=e.date;selCat=e.cat;who=e.who||'a';if(e.fund)selFund=e.fund;renderCats();renderFunds();renderPeople();
+  editing=e;$('amount').value=dots(Math.round(e.amount));$('desc').value=e.desc||'';$('date').value=e.date;selCat=e.cat;who=e.who||'a';if(e.fund)selFund=e.fund;renderCats();renderFunds();renderPeople();
   $('ftitle').textContent='Edit expense';$('submit').textContent='Save changes';$('cancel').hidden=false;$('del').hidden=false;
   $('form').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});$('amount').focus();
 }
@@ -538,7 +551,7 @@ function toast(msg,undo){
 
 $('form').addEventListener('submit',ev=>{
   ev.preventDefault();
-  const amount=Math.round(parseFloat($('amount').value));
+  const amount=Number(digits($('amount').value));
   if(!(amount>0)){$('amount').focus();return}
   const date=$('date').value||today();
   const e={id:editing?editing.id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),amount,desc:$('desc').value.trim(),cat:selCat,date,who,fund:selFund,ts:editing?.ts||Date.now()};
