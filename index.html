@@ -106,11 +106,19 @@ dialog::backdrop{background:#0008}
 dialog label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
 .status{font-size:13px;color:var(--mute)}
 .sheet p{margin:0 0 10px}
+html{overscroll-behavior-y:contain}
+#ptr{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--mute);font-size:14px}
+#ptr.ease{transition:height .22s ease-out}
+#ptr div{height:56px;flex:none;display:flex;align-items:center;gap:10px}
+#ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc)}
+#ptr.busy i{animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:rotate(1turn)}}
 @media(max-width:480px){.month span{min-width:7.5em;font-size:16px}.donut{grid-template-columns:minmax(0,1fr)}.donut svg{max-width:220px;margin:0 auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<div id="ptr" aria-hidden="true"><div><i></i><span id="ptrmsg">Pull to refresh</span></div></div>
 <header>
   <div class="wrap">
     <div class="top">
@@ -277,7 +285,9 @@ const view=()=>items;
 function renderPeople(){
   $('vfilter').innerHTML=[['all','Both of us'],['a',pname('a')],['b',pname('b')]].map(([k,n])=>`<button type="button" data-v="${k}" aria-pressed="${vf===k}">${esc(n)}</button>`).join('');
   $('whopick').innerHTML='<span>Who paid?</span>'+['a','b'].map(k=>`<button type="button" class="chipbtn" data-who="${k}" aria-pressed="${who===k}" style="min-height:38px;border-radius:20px;font-size:14px;${who===k?'background:'+PCOL[k]+';color:'+(k==='a'?'#F7F5F1':'#1b2624')+';border-color:'+PCOL[k]:''}">${esc(pname(k))}</button>`).join('');
+  const fc=$('fcat').value;
   $('fcat').innerHTML='<option value="">All categories</option>'+CATS.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
+  $('fcat').value=fc;
 }
 
 function render(){
@@ -406,7 +416,7 @@ function applyList(j){
 }
 async function load(ks){
   if(queue.length)return; // wait until saves finish, so nothing you just added flickers away
-  try{const j=await call('list',{months:[...new Set(ks)]});if(queue.length)return;applyList(j);status('');render();sheetNote()}
+  try{const j=await call('list',{months:[...new Set(ks)]});if(queue.length)return;applyList(j);lastSync=Date.now();status('');render();sheetNote()}
   catch(e){if(e.offline)status('No connection. Showing what was loaded before.');else if(!/PIN|LOCKED/.test(e.message))status(e.message)}
 }
 const ensureMonth=k=>{if(!months[k])load([k,prevMonth(k)]);else sheetNote()};
@@ -453,7 +463,15 @@ async function putSettings(){
   try{const j=await call('saveSettings',{settings:{budget:Number(settings.budget)||0,names:settings.names,funds:settings.funds}});}
   catch(e){status('Could not save settings.')}
 }
-function status(t){$('status').textContent=t}
+let lastSync=0,statusMsg='';
+function updatedText(){
+  if(!lastSync)return '';
+  const min=Math.floor((Date.now()-lastSync)/60000),h=Math.floor(min/60);
+  return min<1?'Updated just now':min<60?`Updated ${min} min ago`:`Updated ${h} hour${h===1?'':'s'} ago`;
+}
+// With nothing else to say, the status line shows how fresh the numbers are.
+function status(t){statusMsg=t;$('status').textContent=t||updatedText()}
+setInterval(()=>{if(!statusMsg)status('')},20000);
 function syncCur(){}
 
 async function connect(){
@@ -462,6 +480,43 @@ async function connect(){
   status('Loading your expenses…');
   await load([cur,prevMonth(cur)]);
   if(!window._vis){window._vis=1;document.addEventListener('visibilitychange',()=>{if(!document.hidden&&window.pinUnlocked)refresh()})}
+}
+
+// ---------- pull to refresh (iPhone home screen apps have none built in) ----------
+{
+  const box=$('ptr'),icon=box.querySelector('i'),READY=64,OPEN=56,MAX=110;
+  let start=null,pulling=false,busy=false,h=0;
+  const setH=(v,ease)=>{h=v;box.classList.toggle('ease',!!ease);box.style.height=v+'px'};
+  const allowed=e=>!busy&&window.pinUnlocked&&tab!=='more'&&e.touches.length===1&&scrollY<=0&&!(window.visualViewport&&visualViewport.offsetTop>1)
+    &&!$('pin-lock')&&!e.target.closest('dialog,.bnav,.toast');
+  addEventListener('touchstart',e=>{
+    if(pulling)setH(0,true);
+    pulling=false;start=allowed(e)?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+  },{passive:true});
+  // The first move decides: only a downward one from the very top is ours, anything else scrolls as usual.
+  addEventListener('touchmove',e=>{
+    if(!start)return;
+    const dx=e.touches[0].clientX-start.x,dy=e.touches[0].clientY-start.y;
+    if(!pulling){
+      if(!dx&&!dy)return;
+      if(dy<=Math.abs(dx)||!e.cancelable){start=null;return}
+      pulling=true;
+    }
+    if(e.cancelable)e.preventDefault();
+    setH(Math.min(MAX,Math.max(0,dy)*.5));
+    icon.style.transform=`rotate(${h*4}deg)`;
+    $('ptrmsg').textContent=h>=READY?'Release to refresh':'Pull to refresh';
+  },{passive:false});
+  addEventListener('touchend',async()=>{
+    if(!pulling)return;
+    pulling=false;start=null;
+    if(h<READY){setH(0,true);return}
+    busy=true;icon.style.transform='';box.classList.add('busy');$('ptrmsg').textContent='Updating…';setH(OPEN,true);
+    let slow;
+    try{await Promise.race([refresh(),new Promise(r=>{slow=setTimeout(()=>{status('This is taking longer than usual…');r()},20000)})])}
+    finally{clearTimeout(slow);busy=false;box.classList.remove('busy');setH(0,true)}
+  });
+  addEventListener('touchcancel',()=>{if(pulling)setH(0,true);pulling=false;start=null});
 }
 
 // ---------- form ----------
