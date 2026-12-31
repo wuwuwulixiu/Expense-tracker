@@ -558,7 +558,7 @@ $('form').addEventListener('submit',ev=>{
   const wasEdit=!!editing;
   putItem(e);
   if(ym(date)!==cur)cur=ym(date);
-  resetForm();render();$('amount').focus();
+  resetForm();render();document.activeElement?.blur(); // closes the phone keyboard
   toast(wasEdit?'Changes saved':'Added '+fmt(amount)+' for '+pname(e.who),false);
 });
 $('cancel').onclick=resetForm;
