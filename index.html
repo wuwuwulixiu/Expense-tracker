@@ -306,6 +306,8 @@ function render(){
   $('reptitle').textContent='Report for '+new Date(y,m-1,1).toLocaleDateString(undefined,{month:'long'});
   const all=view(),isSample=false;
   $('samplenote').hidden=!isSample;
+  // Newest date first. Within a day, the one added last (lowest in the sheet) comes first.
+  const pos=new Map(all.map((e,i)=>[e,i])),newest=(a,b)=>b.date.localeCompare(a.date)||pos.get(b)-pos.get(a);
   const allMon=all.filter(e=>ym(e.date)===cur);
   const byV=e=>vf==='all'||(e.who||'a')===vf;
   const mon=allMon.filter(byV);
@@ -327,7 +329,7 @@ function render(){
   // list
   const q=$('q').value.trim().toLowerCase(),fc=$('fcat').value;
   const shown=mon.filter(e=>(!fc||e.cat===fc)&&(!q||(e.desc||'').toLowerCase().includes(q)||(CAT[e.cat]?.name||'').toLowerCase().includes(q)))
-    .sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+    .sort(newest);
   if(!loaded&&!items.length){$('list').innerHTML='<div class="empty">Loading…</div>'}
   else if(!shown.length){$('list').innerHTML=`<div class="empty">${mon.length?'Nothing matches that search.':'No expenses this month yet. Add one above.'}</div>`}
   else{
@@ -338,7 +340,7 @@ function render(){
       const sum=days[d].reduce((a,e)=>a+e.amount,0);
       return `<div class="day"><h3><span>${esc(lbl)}</span><span>${esc(fmt(sum))}</span></h3>`+days[d].map(itemHTML).join('')+'</div>'}).join('');
   }
-  const rec=[...all].filter(byV).sort((a,b)=>(b.ts||0)-(a.ts||0)||b.date.localeCompare(a.date)).slice(0,5);
+  const rec=all.filter(byV).sort(newest).slice(0,5);
   $('recent').innerHTML=rec.length?rec.map(itemHTML).join(''):'<div class="empty">Nothing added yet.</div>';
 
   // donut
